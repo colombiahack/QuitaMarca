@@ -29,6 +29,9 @@ Todo se procesa en tu dispositivo. La página incluye una política de seguridad
 | `manifest.json` e íconos | Permiten instalarla como app. |
 | `pruebas.test.js` | Pruebas del procesamiento de píxeles. |
 
+## App de Android
+La carpeta `android/` empaqueta esta misma página en un APK (Android 10 o superior) que funciona sin internet y guarda directo en la galería, en el álbum QuitaMarca. Las instrucciones están en `android/compilar.sh`.
+
 ## Publicar en GitHub Pages
 1. Sube estos archivos a la rama `main`.
 2. En **Settings → Pages**, elige **Deploy from a branch**, rama `main`, carpeta `/ (root)`.

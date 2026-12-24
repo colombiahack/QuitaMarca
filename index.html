@@ -166,6 +166,7 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
         <button id="runExport" class="primary">Exportar</button>
         <button id="cancelExport" hidden>Cancelar</button>
         <a id="download" class="btn" hidden></a>
+        <button id="saveApp" class="primary" hidden>Guardar en la galería</button>
         <button id="share" hidden>Compartir</button>
       </div>
       <p id="saveHint" class="hint" hidden></p>
@@ -707,6 +708,8 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
   }
   var IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var ANDROID = /Android/.test(navigator.userAgent);
+  var APP = window.QuitaMarcaApp || null; // solo existe dentro de la app de Android
+  var saving = null;
   function setStatus(t) { statusEl.textContent = t; }
 
   // ---------- geometría de fracciones ----------
@@ -1087,7 +1090,7 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
 
   // ---------- exportar ----------
   function resetOutputs() {
-    $('download').hidden = true; $('share').hidden = true; $('saveHint').hidden = true; $('bar').hidden = true; dlFile = null;
+    $('download').hidden = true; $('share').hidden = true; $('saveApp').hidden = true; $('saveHint').hidden = true; $('bar').hidden = true; dlFile = null;
     var rv = $('result'); if (!rv.hidden) { rv.pause(); rv.removeAttribute('src'); rv.load(); rv.hidden = true; }
     if (dlUrl) { URL.revokeObjectURL(dlUrl); dlUrl = null; }
   }
@@ -1096,7 +1099,12 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
     if (dlUrl) URL.revokeObjectURL(dlUrl);
     dlUrl = URL.createObjectURL(blob);
     var a = $('download'); a.href = dlUrl; a.download = name; a.textContent = label; a.hidden = false;
-    dlFile = null;
+    dlFile = null; saving = null;
+    if (APP) {
+      a.hidden = true; $('saveApp').hidden = $('share').hidden = false;
+      saving = { blob: blob, name: name, done: null };
+      return dlUrl;
+    }
     try {
       var f = new File([blob], name, { type: blob.type });
       if (navigator.canShare && navigator.canShare({ files: [f] })) dlFile = f;
@@ -1111,7 +1119,32 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
       : 'Al descargar queda en la carpeta Descargas (Download). En la galería aparece en Álbumes o Biblioteca → Download.';
     return dlUrl;
   }
+  // Android: el archivo se pasa por partes a la app, que lo escribe en la galería (una sola vez)
+  function saveToGallery() {
+    var job = saving;
+    if (!job) return Promise.reject();
+    if (!job.done) {
+      setStatus('Guardando en la galería…');
+      job.done = (async function () {
+        var step = 786432; // múltiplo de 3: cada parte es base64 completo
+        if (!APP.begin(job.name, job.blob.type)) throw new Error('begin');
+        for (var i = 0; i < job.blob.size; i += step) {
+          var data = await new Promise(function (res, rej) {
+            var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.onerror = rej;
+            fr.readAsDataURL(job.blob.slice(i, i + step));
+          }).catch(function (e) { APP.cancel(); throw e; });
+          if (!APP.write(data.slice(data.indexOf(',') + 1))) throw new Error('write');
+        }
+        if (!APP.end()) throw new Error('end');
+      })();
+      job.done.catch(function () { job.done = null; }); // permite reintentar
+    }
+    return job.done.then(function () { setStatus('Guardado en la galería, álbum QuitaMarca.'); });
+  }
+  function saveFailed() { setStatus('No se pudo guardar. Revisa que haya espacio libre e inténtalo otra vez.'); }
+  $('saveApp').addEventListener('click', function () { saveToGallery().catch(saveFailed); });
   $('share').addEventListener('click', function () {
+    if (APP) { saveToGallery().then(function () { APP.share(); }, saveFailed); return; }
     if (dlFile) navigator.share({ files: [dlFile] }).catch(function (e) { if (e.name !== 'AbortError') setStatus('No se pudo compartir. Usa Descargar.'); });
   });
   function setBusy(b) {
@@ -1169,7 +1202,7 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
       else v.play().then(function () { if (rec.state === 'paused') rec.resume(); keepAwake(); setStatus('Exportando… Mantén esta pestaña abierta.'); })
         .catch(function () { error = 'No se pudo retomar la exportación. Toca Exportar otra vez.'; finish(); });
     }
-    function keepAwake() { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (busy) lock = l; else l.release(); }).catch(function () {}); }
+    function keepAwake() { if (APP) APP.keepAwake(true); else if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (l) { if (busy) lock = l; else l.release(); }).catch(function () {}); }
 
     try {
       // La resolución (720p, 1080p) se mide por el lado corto, como es habitual
@@ -1231,6 +1264,7 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
       document.removeEventListener('visibilitychange', onVisibility);
       v.removeEventListener('ended', finish);
       v.pause();
+      if (APP) APP.keepAwake(false);
       if (lock) lock.release().catch(function () {});
       try { media.audio.node.connect(media.audio.ac.destination); } catch (e) {}
       if (out) out.remove();
@@ -1250,7 +1284,7 @@ video#result { width:100%; max-height:50vh; border-radius:8px; margin-top:8px; b
 </script>
 <script>
 (function () {
-  if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  if ('serviceWorker' in navigator && !window.QuitaMarcaApp) window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
   var ev = null, btn = document.getElementById('install');
   window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); ev = e; btn.hidden = false; });
   btn.addEventListener('click', function () { if (!ev) return; ev.prompt(); ev.userChoice.finally(function () { ev = null; btn.hidden = true; }); });
