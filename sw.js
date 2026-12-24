@@ -1,8 +1,8 @@
 /* Service worker de QuitaMarca: permite abrir la app sin internet.
  * Red primero (para recibir actualizaciones) y caché como respaldo. */
 var PREFIX = 'quitamarca-';
-var CACHE = PREFIX + 'v2';
-var FILES = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
+var CACHE = PREFIX + 'v3';
+var FILES = ['./', 'index.html', 'mediabunny.min.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));

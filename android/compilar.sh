@@ -10,7 +10,7 @@ cd "$(dirname "$0")"
 jar=/usr/lib/android-sdk/platforms/android-23/android.jar
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 mkdir -p "$t/assets" "$t/clases"
-cp ../index.html ../manifest.json ../icon-*.png ../apple-touch-icon.png "$t/assets/"
+cp ../index.html ../mediabunny.min.js ../manifest.json ../icon-*.png ../apple-touch-icon.png "$t/assets/"
 javac -nowarn -Xlint:-options -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar" -d "$t/clases" $(find src -name '*.java')
 dalvik-exchange --dex --min-sdk-version=26 --output="$t/classes.dex" "$t/clases"
 aapt package -f -M AndroidManifest.xml -S res -A "$t/assets" -I "$jar" -F "$t/base.apk"

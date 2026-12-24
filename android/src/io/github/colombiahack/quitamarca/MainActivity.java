@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.TRANSPARENT);
         web.getSettings().setJavaScriptEnabled(true);
+        web.getSettings().setDomStorageEnabled(true); // guarda «Mi marca»
         web.getSettings().setAllowFileAccess(false);
         web.getSettings().setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new LocalClient());
@@ -61,7 +62,7 @@ public class MainActivity extends Activity {
             if (HOST.equals(u.getHost())) {
                 try {
                     InputStream in = getAssets().open(path);
-                    String type = path.endsWith(".html") ? "text/html" : path.endsWith(".png") ? "image/png" : "application/json";
+                    String type = path.endsWith(".html") ? "text/html" : path.endsWith(".png") ? "image/png" : path.endsWith(".js") ? "text/javascript" : "application/json";
                     return new WebResourceResponse(type, path.endsWith(".png") ? null : "utf-8", in);
                 } catch (IOException e) { /* no existe: 404 */ }
             }

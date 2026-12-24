@@ -95,3 +95,33 @@ const { blurRect, pixelateRect, adjust, isNeutral } = load('api = { blurRect');
   assert(at(d, 0, 0)[0] < 90 && at(d, 30, 0)[0] > 170);
   console.log('efectos OK');
 }
+
+// ---------- seguimiento ----------
+{
+  const { Tracker, at, pixels } = load('api = { Tracker');
+  const W = 200, H = 120, B = 30;
+  // Objeto con textura que cruza un fondo con otra textura
+  const cuadro = (ox, oy) => {
+    const d = new Uint8ClampedArray(W * H * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, u = x - ox, v = y - oy;
+      const dentro = u >= 0 && v >= 0 && u < B && v < B;
+      const c = dentro ? [200 + 50 * Math.sin(u / 3), 90 + 60 * Math.cos(v / 4), 60 + (u > v ? 80 : 0)] : [70 + 30 * Math.sin(x / 9), 110 + 30 * Math.cos(y / 7), 120];
+      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
+    }
+    return { pix: pixels(d), w: W, h: H };
+  };
+  const pos = (n) => [20 + n * 3, 40 + Math.round(20 * Math.sin(n / 6))];
+  const tr = new Tracker(cuadro(...pos(0)), { x: pos(0)[0] / W, y: pos(0)[1] / H, w: B / W, h: B / H });
+  assert(tr.ok);
+  const keys = [];
+  for (let n = 1; n <= 45; n++) {
+    const r = tr.step(cuadro(...pos(n)));
+    assert(r.ok && Math.abs(r.x * W - pos(n)[0]) < 3 && Math.abs(r.y * H - pos(n)[1]) < 3, 'se desvió en ' + n);
+    keys.push(Object.assign({ t: n }, r));
+  }
+  const m = at(keys, 10.5); // interpola y deja margen
+  assert(m.w > keys[9].w && m.x < keys[10].x && m.x + m.w > keys[9].x + keys[9].w);
+  assert(!new Tracker({ pix: new Uint8Array(W * H * 3).fill(128), w: W, h: H }, { x: 0.2, y: 0.2, w: 0.2, h: 0.2 }).ok);
+  console.log('seguimiento OK');
+}
